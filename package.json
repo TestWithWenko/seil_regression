@@ -1,0 +1,19 @@
+{
+  "name": "seil-regression-suite",
+  "version": "1.0.0",
+  "description": "SEIL (FlowBrand) MVP API regression suite — powered by Newman",
+  "scripts": {
+    "test": "newman run seil_regression_collection.json -e seil_environment.json --reporters cli,json --reporter-json-export reports/results.json",
+    "test:e2e": "newman run seil_regression_collection.json -e seil_environment.json --folder \"1. End-to-End Flow\" --reporters cli",
+    "test:auth": "newman run seil_regression_collection.json -e seil_environment.json --folder \"0. Setup & Environment Check\" --folder \"2. Auth\" --reporters cli",
+    "test:onboarding": "newman run seil_regression_collection.json -e seil_environment.json --folder \"0. Setup & Environment Check\" --folder \"2. Auth\" --folder \"3. Onboarding\" --reporters cli",
+    "test:funnel": "newman run seil_regression_collection.json -e seil_environment.json --folder \"0. Setup & Environment Check\" --folder \"2. Auth\" --folder \"3. Onboarding\" --folder \"4. Funnel Generation\" --reporters cli",
+    "test:stages": "newman run seil_regression_collection.json -e seil_environment.json --folder \"0. Setup & Environment Check\" --folder \"2. Auth\" --folder \"3. Onboarding\" --folder \"4. Funnel Generation\" --folder \"5. Stage Execution\" --folder \"6. Stage Unlock Validation\" --reporters cli",
+    "test:negative": "newman run seil_regression_collection.json -e seil_environment.json --folder \"0. Setup & Environment Check\" --folder \"2. Auth\" --folder \"7. Negative & Edge Cases\" --reporters cli",
+    "test:html": "newman run seil_regression_collection.json -e seil_environment.json --reporters cli,htmlextra --reporter-htmlextra-export reports/report.html --reporter-htmlextra-title \"SEIL Regression Report\""
+  },
+  "devDependencies": {
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}

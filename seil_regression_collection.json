@@ -1,0 +1,3274 @@
+{
+  "info": {
+    "_postman_id": "c0c44b6e-4580-455c-ae2f-999aa44217eb",
+    "name": "Seil API - Complete Test Suite",
+    "description": "Complete test suite for FlowBrand API including E2E flow, auth, onboarding, funnel generation, stage execution, and negative test cases.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "23460285",
+    "_collection_link": "https://go.postman.co/collection/23460285-c0c44b6e-4580-455c-ae2f-999aa44217eb?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "0. Setup & Environment Check",
+      "item": [
+        {
+          "name": "Environment Validation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"base_url\",\"test_email\",\"test_password\",\"test_email_unverified\",\"test_email_wrong_user\"];",
+                  "required.forEach(function(key) {",
+                  "  const val = pm.environment.get(key);",
+                  "  pm.expect(val, key + \" must be set in the environment file\").to.not.be.empty;",
+                  "});",
+                  "console.log(\"Setup check passed — all required environment variables present.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Environment is configured correctly\", function () {",
+                  "  pm.expect(pm.environment.get(\"base_url\")).to.eql(\"https://api.staging.flowbrand.hng14.com/api\");",
+                  "  pm.expect(pm.environment.get(\"test_email\")).to.include(\"@\");",
+                  "  pm.expect(pm.environment.get(\"test_password\")).to.be.a(\"string\").and.have.length.above(0);",
+                  "});",
+                  "pm.test(\"No stale tokens from a previous run\", function () {",
+                  "  pm.environment.unset(\"accessToken\");",
+                  "  pm.environment.unset(\"refresh_token\");",
+                  "  pm.environment.unset(\"session_id\");",
+                  "  pm.environment.unset(\"funnel_id\");",
+                  "  pm.environment.unset(\"stage1_id\");",
+                  "  pm.environment.unset(\"stage2_id\");",
+                  "  pm.environment.unset(\"task1_id\");",
+                  "  pm.environment.unset(\"task2_id\");",
+                  "  pm.environment.unset(\"task3_id\");",
+                  "  console.log(\"Environment cleared — ready for a clean run.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "No real API call — this is a dummy request used only to run the pre-request and test scripts that validate the environment before the suite begins."
+          },
+          "response": []
+        },
+        {
+          "name": "Registration",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"email\": \"kultegukne@necub.com\",\r\n  \"password\": \"Password1@\",\r\n  \"fullName\": \"Matheus David\",\r\n  \"termsAccepted\": true\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Validates that all required environment variables are set and clears any stale state before the suite runs."
+    },
+    {
+      "name": "1. End-to-End Flow",
+      "item": [
+        {
+          "name": "E2E-01 | Login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "console.log(\"E2E: Starting Login...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "",
+                  "pm.test(\"[E2E] Login returns 200\", function () { ",
+                  "    pm.response.to.have.status(200); ",
+                  "});",
+                  "",
+                  "pm.test(\"[E2E] accessToken present\", function () { ",
+                  "    pm.expect(res.data?.accessToken).to.be.a(\"string\").and.have.length.above(10); ",
+                  "});",
+                  "",
+                  "pm.test(\"[E2E] userId present\", function () { ",
+                  "    pm.expect(res.data?.user?.id).to.be.a(\"string\"); ",
+                  "});",
+                  "",
+                  "// Alternative: Get refreshToken from response cookies (Set-Cookie headers)",
+                  "const setCookieHeaders = pm.response.headers.all().filter(h => h.key === 'Set-Cookie');",
+                  "console.log(\"Set-Cookie headers found:\", setCookieHeaders.length);",
+                  "",
+                  "let refreshTokenValue = null;",
+                  "",
+                  "setCookieHeaders.forEach(header => {",
+                  "    const cookieString = header.value;",
+                  "    // Look for refreshToken cookie (adjust name as needed)",
+                  "    if (cookieString.includes('refreshToken') || cookieString.includes('refresh_token')) {",
+                  "        // Extract value: refreshToken=eyJhbGci...; Path=/; etc.",
+                  "        const match = cookieString.match(/refreshToken=([^;]+)/);",
+                  "        if (match && match[1]) {",
+                  "            refreshTokenValue = match[1];",
+                  "        }",
+                  "    }",
+                  "});",
+                  "",
+                  "if (refreshTokenValue) {",
+                  "    pm.environment.set(\"refreshToken\", refreshTokenValue);",
+                  "    console.log(\"E2E: Refresh token extracted from Set-Cookie header\");",
+                  "} else {",
+                  "    console.log(\"E2E: No refreshToken found in Set-Cookie headers\");",
+                  "    // Log all cookies found to help debug",
+                  "    const allCookies = pm.response.headers.all().filter(h => h.key === 'Set-Cookie');",
+                  "    console.log(\"Available Set-Cookie headers:\", allCookies.map(c => c.value.substring(0, 50) + \"...\"));",
+                  "}",
+                  "",
+                  "pm.environment.set(\"accessToken\", res.data.accessToken);",
+                  "pm.environment.set(\"user_id\", res.data.user.id);",
+                  "console.log(\"E2E: Login successful. Tokens saved.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-02 | Start Onboarding Session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"accessToken\"), \"accessToken must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Starting onboarding session...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Onboarding session starts — 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "pm.test(\"[E2E] sessionId returned\", function () { pm.expect(res.data.sessionId).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"session_id\", res.data.sessionId);",
+                  "console.log(\"E2E: Session ID saved:\", res.data.sessionId);"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/onboarding/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "start"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-03 | Wizard Step 1 — Business Description",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"session_id\"), \"session_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Submitting Step 1 — business description...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Step 1 saved — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Step 1 complete.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"step\": 1,\n  \"answer\": {\n    \"business_description\": \"We sell handmade skincare products including body butters, scrubs, and face creams made from natural African ingredients.\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-04 | Wizard Step 2 — Ideal Customer",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"session_id\"), \"session_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Submitting Step 2 — ideal customer...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Step 2 saved — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Step 2 complete.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"step\": 2,\n  \"answer\": {\n    \"tag\": [\"Women\", \"Young adults\", \"Look good\", \"Nigeria\"]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-05 | Wizard Step 3 — Discovery Channel",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"session_id\"), \"session_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Submitting Step 3 — discovery channel...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Step 3 saved — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Step 3 complete.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\",\n  \"step\": 3,\n  \"answer\": {\n    \"discovery_channel\": \"TikTok\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-06 | Complete Onboarding",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"session_id\"), \"session_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Completing onboarding...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Onboarding complete — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Onboarding complete. Ready to generate funnel.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{session_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-07 | Trigger Funnel Generation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"accessToken\"), \"accessToken must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Triggering funnel generation...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Funnel generation triggered — 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "pm.test(\"[E2E] funnelId returned\", function () {",
+                  "  const fid = res.data.funnelId;",
+                  "  pm.expect(fid).to.be.a(\"string\");",
+                  "  pm.environment.set(\"funnel_id\", fid);",
+                  "});",
+                  "console.log(\"E2E: Funnel generation triggered. Funnel ID saved.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"wizard\",\n  \"idempotency_key\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"upload_ids\": [\n    \"string\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-08 | Poll Generation Status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"funnel_id\"), \"funnel_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Polling generation status...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Poll returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[E2E] Status field present\", function () { pm.expect(res.status).to.be.a(\"string\"); });",
+                  "if (res.status === \"active\" || res.status === \"complete\") {",
+                  "  console.log(\"E2E: Funnel ready — status:\", res.status);",
+                  "} else {",
+                  "  console.log(\"E2E: Funnel still generating — status:\", res.status);",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/generate/status/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate",
+                "status",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-09 | Fetch Funnel Detail — Assert 4 Stages",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"funnel_id\"), \"funnel_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Fetching full funnel detail...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Funnel detail returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[E2E] Funnel has exactly 4 stages\", function () { pm.expect(res.data.stages).to.be.an(\"array\").with.lengthOf(4); });",
+                  "pm.test(\"[E2E] Stage 1 is active\", function () { pm.expect(res.data.stages[0].status).to.eql(\"active\"); });",
+                  "pm.test(\"[E2E] Stages 2-4 are locked\", function () {",
+                  "  [1,2,3].forEach(function(i) { pm.expect(res.data.stages[i].status).to.eql(\"locked\"); });",
+                  "});",
+                  "pm.environment.set(\"stage1_id\", res.data.stages[0].stageId);",
+                  "pm.environment.set(\"stage2_id\", res.data.stages[1].stageId);",
+                  "console.log(\"E2E: Stage 1 ID saved:\", res.data.stages[0].stageId);"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-10 | Fetch Stage 1 Detail — Save Task IDs",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"stage1_id\"), \"stage1_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Fetching Stage 1 detail and task list...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Stage 1 detail returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[E2E] Stage 1 has tasks\", function () { pm.expect(res.tasks).to.be.an(\"array\").with.length.above(0); });",
+                  "pm.test(\"[E2E] Stage 1 name is Get Noticed\", function () { pm.expect(res.name).to.include(\"Get Noticed\"); });",
+                  "pm.environment.set(\"task1_id\", res.data.tasks[0].id);",
+                  "pm.environment.set(\"task2_id\", res.data.tasks[1].id);",
+                  "pm.environment.set(\"task3_id\", res.data.tasks[2].id);",
+                  "console.log(\"E2E: Task IDs saved\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-11 | Check Task 1 Complete",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "console.log(\"E2E: Checking task 1...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Task 1 marked complete — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Task 1 checked.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"complete\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-12 | Check Task 2 Complete",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "console.log(\"E2E: Checking task 2...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Task 2 marked complete — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Task 2 checked.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"complete\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task2_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task2_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-13 | Check Task 3 Complete",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "console.log(\"E2E: Checking task 3...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Task 3 marked complete — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Task 3 checked.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"complete\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task3_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task3_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-14 | Attempt Stage Complete Without Feedback — Expect Failure",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"stage1_id\"), \"stage1_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Attempting stage complete WITHOUT feedback — expecting failure...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Stage complete without feedback is rejected — 400 or 422\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+                  "});",
+                  "console.log(\"E2E: Correctly rejected. Now submitting feedback...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-15 | Submit Stage 1 Weekly Feedback",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"stage1_id\"), \"stage1_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Submitting Stage 1 weekly feedback...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Feedback submitted — 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "console.log(\"E2E: Feedback saved.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Completed all tasks this week. Ran 2 Instagram campaigns and got 3 new enquiries.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/feedback",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "feedback"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-16 | Complete Stage 1",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"stage1_id\"), \"stage1_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Completing Stage 1...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"[E2E] Stage 1 complete — 200\", function () { pm.response.to.have.status(200); });",
+                  "console.log(\"E2E: Stage 1 marked complete.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "E2E-17 | Verify Stage 2 is Unlocked",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.expect(pm.environment.get(\"funnel_id\"), \"funnel_id must exist\").to.not.be.empty;",
+                  "console.log(\"E2E: Verifying Stage 2 is now unlocked...\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[E2E] Stages endpoint returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[E2E] Stage 1 is now complete\", function () { pm.expect(res.data[0].status).to.eql(\"complete\"); });",
+                  "pm.test(\"[E2E] Stage 2 is now active (unlocked)\", function () { pm.expect(res.data[1].status).to.eql(\"active\"); });",
+                  "pm.test(\"[E2E] Stages 3 and 4 remain locked\", function () {",
+                  "  pm.expect(res.data[2].status).to.eql(\"locked\");",
+                  "  pm.expect(res.data[3].status).to.eql(\"locked\");",
+                  "});",
+                  "console.log(\"E2E: COMPLETE. Stage 2 is unlocked. Full E2E flow passed.\");"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "The single unbroken chain: Login → Onboarding (3 steps) → Generate Funnel → Execute Stage 1 → Verify Stage 2 unlocked. All variables flow from one request to the next."
+    },
+    {
+      "name": "2. Auth",
+      "item": [
+        {
+          "name": "AUTH-01 | Login — Valid Credentials",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"test_email\")).to.not.be.empty;",
+                  "pm.expect(pm.environment.get(\"test_password\")).to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[AUTH] Login returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[AUTH] accessToken is a non-empty string\", function () { pm.expect(res.accessToken).to.be.a(\"string\").and.have.length.above(10); });",
+                  "pm.test(\"[AUTH] refreshToken is present\", function () { pm.expect(res.refreshToken).to.be.a(\"string\").and.have.length.above(10); });",
+                  "pm.environment.set(\"accessToken\", res.accessToken);",
+                  "pm.environment.set(\"refresh_token\", res.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "AUTH-02 | Refresh Token — Validates Token Rotation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"refresh_token\"), \"refresh_token must exist — run Login first\").to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[AUTH] Refresh returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[AUTH] New accessToken returned\", function () { pm.expect(res.accessToken).to.be.a(\"string\").and.have.length.above(10); });",
+                  "pm.environment.set(\"accessToken\", res.accessToken);",
+                  "if (res.refreshToken) { pm.environment.set(\"refresh_token\", res.refreshToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/refresh-token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "refresh-token"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Login saves the accessToken and refresh_token for all subsequent folders. Refresh validates token rotation and updates the accessToken."
+    },
+    {
+      "name": "3. Onboarding",
+      "item": [
+        {
+          "name": "ONB-01 | Start Onboarding Session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"accessToken\")).to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[ONB] Session start returns 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200,201]); });",
+                  "pm.test(\"[ONB] sessionId returned\", function () { pm.expect(res.sessionId).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"session_id\", res.sessionId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/onboarding/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "start"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-02 | Start Session Again — Returns Same Session (Idempotent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[ONB] Second start returns same session\", function () { pm.expect(res.sessionId).to.eql(pm.environment.get(\"session_id\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/onboarding/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "start"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-03 | Step 1 — Business Description (Valid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 1 saved — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 1,\n  \"answer\": {\n    \"business_description\": \"We sell handmade skincare products made from natural African ingredients.\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-04 | Step 1 — Overwrite Answer (Same Step, New Value)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 1 overwrite — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 1,\n  \"answer\": {\n    \"business_description\": \"Updated: We sell premium handmade skincare for African women.\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-05 | Step 1 — Reject Answer Exceeding 500 Characters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 1 over 500 chars rejected — 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 1,\n  \"answer\": {\n    \"business_description\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-06 | Step 2 — Ideal Customer Tags (Valid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 2 saved — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 2,\n  \"answer\": {\n    \"tags\": [\"Women\", \"Young adults\", \"Look good\", \"Nigeria\"],\n    \"custom_text\": \"Young women in Lagos who want affordable skincare\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-07 | Step 2 — Reject Empty Tags (No Selection)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 2 empty tags rejected — 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 2,\n  \"answer\": {\n    \"tags\": [],\n    \"custom_text\": \"\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-08 | Step 3 — Channel Selection (Valid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Step 3 saved — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 3,\n  \"answer\": {\n    \"channel\": \"Instagram\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-09 | Step 3 — Reject Invalid Channel Value",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Invalid channel rejected — 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\",\n  \"step\": 3,\n  \"answer\": {\n    \"channel\": \"Twitter\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-10 | Complete Onboarding",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] Onboarding complete — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ONB-11 | Start Session — Unauthenticated (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[ONB] No token returns 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/onboarding/start",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "start"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Funnel Generation",
+      "item": [
+        {
+          "name": "GEN-01 | Trigger Funnel Generation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"accessToken\")).to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[GEN] Generate returns 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200,201]); });",
+                  "pm.test(\"[GEN] funnelId returned\", function () {",
+                  "  const fid = res.funnelId || res.funnel_id || res.id;",
+                  "  pm.expect(fid).to.be.a(\"string\");",
+                  "  pm.environment.set(\"funnel_id\", fid);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GEN-02 | Duplicate Generate — Returns Same Funnel (Idempotent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[GEN] Duplicate request — same funnelId returned\", function () {",
+                  "  const fid = res.funnelId || res.funnel_id || res.id;",
+                  "  pm.expect(fid).to.eql(pm.environment.get(\"funnel_id\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GEN-03 | Poll Generation Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[GEN] Poll returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[GEN] Status field is present\", function () { pm.expect(res.status).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/generate/status/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate",
+                "status",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GEN-04 | Fetch Full Funnel Detail — Assert 4 Stages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[GEN] Funnel detail returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[GEN] Funnel has exactly 4 stages\", function () { pm.expect(res.stages).to.be.an(\"array\").with.lengthOf(4); });",
+                  "pm.test(\"[GEN] Stage 1 is active\", function () { pm.expect(res.stages[0].status).to.eql(\"active\"); });",
+                  "pm.environment.set(\"stage1_id\", res.stages[0].id);",
+                  "pm.environment.set(\"stage2_id\", res.stages[1].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GEN-05 | Get All Funnels — Paginated List",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[GEN] Funnels list returns 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GEN-06 | Generate — Unauthenticated (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[GEN] No token returns 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/generate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "generate"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Stage Execution",
+      "item": [
+        {
+          "name": "EXEC-01 | Get Stage 1 Detail — Save Task IDs",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"stage1_id\")).to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test(\"[EXEC] Stage 1 detail returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[EXEC] Stage 1 has tasks array\", function () { pm.expect(res.tasks).to.be.an(\"array\").with.length.above(0); });",
+                  "pm.environment.set(\"task1_id\", res.tasks[0].id);",
+                  "pm.environment.set(\"task2_id\", res.tasks[1].id);",
+                  "pm.environment.set(\"task3_id\", res.tasks[2].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-02 | Mark Task 1 Complete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Task 1 complete — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-03 | Mark Task 2 Complete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Task 2 complete — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task2_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task2_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-04 | Mark Task 3 Complete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Task 3 complete — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task3_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task3_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-05 | Uncheck Task 1 — Toggle Back to Incomplete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Task 1 unchecked — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-06 | Re-check Task 1 Complete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Task 1 re-checked — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/tasks/{{task1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "tasks",
+                "{{task1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-07 | Attempt Stage Complete Before Feedback — Expect Failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Stage complete without feedback rejected — 400 or 422\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-08 | Submit Stage 1 Weekly Feedback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Feedback submitted — 200 or 201\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Completed all tasks this week. Ran 2 Instagram campaigns and received 3 new customer enquiries.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/feedback",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "feedback"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "EXEC-09 | Complete Stage 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[EXEC] Stage 1 complete — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"feedback\": \"Completed all tasks this week.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage1_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage1_id}}",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Stage Unlock Validation",
+      "item": [
+        {
+          "name": "UNLOCK-01 | Get All Stages — Assert Stage 1 Complete, Stage 2 Active",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "const stages = Array.isArray(res) ? res : (res.stages || res.data);",
+                  "pm.test(\"[UNLOCK] Returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"[UNLOCK] Stage 1 status is complete\", function () { pm.expect(stages[0].status).to.eql(\"complete\"); });",
+                  "pm.test(\"[UNLOCK] Stage 2 status is active\", function () { pm.expect(stages[1].status).to.eql(\"active\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "UNLOCK-02 | Access Stage 2 Detail — Now Accessible",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[UNLOCK] Stage 2 accessible after unlock — 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage2_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage2_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "UNLOCK-03 | Access Stage 3 — Still Locked (Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[UNLOCK] Stage 3 still locked — 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage3_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage3_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "UNLOCK-04 | Access Stage 4 — Still Locked (Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[UNLOCK] Stage 4 still locked — 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage4_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage4_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Negative & Edge Cases",
+      "item": [
+        {
+          "name": "NEG-01 | Login — Wrong Password (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Wrong password returns 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"WrongPassword999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-02 | Login — Unverified User (Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Unverified user returns 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email_unverified}}\",\n  \"password\": \"{{test_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-03 | Get Funnel — No Token (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] No token returns 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-04 | Get Funnel — Wrong User Token (Expect 403)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.expect(pm.environment.get(\"wrong_user_token\"), \"wrong_user_token must be set\").to.not.be.empty;"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Wrong user token returns 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{wrong_user_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-05 | PATCH Task on a Locked Stage (Expect 403 or 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Task completion on locked stage rejected — 403 or 400\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isComplete\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage3_id}}/tasks/{{task1_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage3_id}}",
+                "tasks",
+                "{{task1_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-06 | Stage Complete — Not All Tasks Done (Expect 400 or 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Stage complete with incomplete tasks rejected — 400 or 422\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}/stages/{{stage2_id}}/complete",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}",
+                "stages",
+                "{{stage2_id}}",
+                "complete"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-07 | Onboarding Step — Invalid Session ID (Expect 400 or 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Invalid sessionId rejected — 400 or 404\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"00000000-0000-0000-0000-000000000000\",\n  \"step\": 1,\n  \"answer\": {\n    \"business_description\": \"Test\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/onboarding/step",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "onboarding",
+                "step"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-08 | Refresh Token — Invalid Token (Expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Invalid refresh token returns 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"invalid.token.value\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/refresh-token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "refresh-token"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "NEG-09 | Get Funnel — Non-existent Funnel ID (Expect 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[NEG] Non-existent funnel returns 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Teardown",
+      "item": [
+        {
+          "name": "TEARDOWN-01 | Logout — End Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[TEARDOWN] Logout returns 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.environment.unset(\"accessToken\");",
+                  "pm.environment.unset(\"refresh_token\");",
+                  "console.log(\"Session ended. Tokens cleared from environment.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TEARDOWN-02 | Access Protected Route After Logout — Expect 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"[TEARDOWN] Protected route returns 401 after logout\", function () { pm.response.to.have.status(401); });",
+                  "console.log(\"Session confirmed dead. Suite complete.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/funnels/{{funnel_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "funnels",
+                "{{funnel_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "New Request",
+      "request": {
+        "method": "GET",
+        "header": []
+      },
+      "response": []
+    }
+  ]
+}
