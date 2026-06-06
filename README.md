@@ -17,8 +17,8 @@ Covers Milestone 1 (Auth), Milestone 2 (Onboarding & Funnel Generation), and Mil
 ### 1. Clone the repository and navigate to this folder
 
 ```bash
-git clone <repo-url>
-cd seil-regression-suite
+git clone https://github.com/TestWithWenko/seil_regression.git
+cd seil_regression
 ```
 
 ### 2. Install dependencies
